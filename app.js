@@ -266,8 +266,32 @@ function bindVitals(state){
   });
 }
 
+function bindPrint(){
+  const printableFields = $all(".wrap input, .wrap select, .wrap textarea").map(control=>{
+    const value = document.createElement("span");
+    value.className = "printValue";
+    control.after(value);
+    return { control, value };
+  });
+
+  function updatePrintValues(){
+    printableFields.forEach(({ control, value })=>{
+      const date = /^(\d{4,})-(\d{2})-(\d{2})$/.exec(control.value);
+      value.textContent = control.type === "date" && date
+        ? `${date[3]}/${date[2]}/${date[1]}`
+        : control.value;
+    });
+    document.body.classList.add("printReady");
+  }
+
+  window.addEventListener("beforeprint", updatePrintValues);
+  $("#btnPrint").addEventListener("click", ()=>{
+    updatePrintValues();
+    window.print();
+  });
+}
+
 function bindActions(){
-  $("#btnPrint").addEventListener("click", ()=>window.print());
   const wordBtn = $("#btnWord");
   if(wordBtn){
     wordBtn.addEventListener("click", downloadWord);
@@ -284,6 +308,7 @@ function bindActions(){
   populateEcogSelects();
   bindTopFields(state);
   bindVitals(state);
+  bindPrint();
   bindActions();
 
   // ECOG popovers (se actualizan al seleccionar)
@@ -299,46 +324,3 @@ document.addEventListener("click", (e)=>{
   hideEcogPopover("ingreso");
   hideEcogPopover("egreso");
 });
-
-
-/* ===== Impresión: ajustar escala para 1 hoja ===== */
-(function setupPrintScale(){
-  const probe = () => document.getElementById("mmProbe");
-  const wrapSel = () => document.querySelector(".printWrap");
-  function computeAndApplyScale(){
-    const p = probe();
-    const w = wrapSel();
-    if(!p || !w) return;
-    // A4 en px según el navegador (usa mm reales)
-    const pageW = p.offsetWidth;
-    const pageH = p.offsetHeight;
-
-    // Oculta botones en print; pero en pantalla no afecta.
-    const contentW = w.scrollWidth;
-    const contentH = w.scrollHeight;
-
-    // Deja un poquito de “aire” para que no corte por 1-2px
-    const safety = 0.985;
-
-    const sW = pageW / Math.max(1, contentW);
-    const sH = pageH / Math.max(1, contentH);
-    let s = Math.min(1, sW, sH) * safety;
-
-    // Límite inferior razonable (evita que se haga ilegible)
-    s = Math.max(0.55, Math.min(1, s));
-
-    document.documentElement.style.setProperty("--print-scale", s.toFixed(3));
-  }
-
-  window.addEventListener("beforeprint", computeAndApplyScale);
-  window.addEventListener("afterprint", () => {
-    document.documentElement.style.removeProperty("--print-scale");
-  });
-
-  // En algunos Chrome, beforeprint no dispara con "Guardar como PDF" hasta que ya abrió el diálogo.
-  // Esto ayuda a que quede listo si el usuario presiona imprimir dos veces.
-  document.addEventListener("click", (e) => {
-    const btn = e.target && (e.target.id === "btnPrint" || e.target.closest?.("#btnPrint"));
-    if(btn) computeAndApplyScale();
-  });
-})();
